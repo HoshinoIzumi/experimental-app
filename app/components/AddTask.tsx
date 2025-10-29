@@ -2,10 +2,12 @@
 
 import { GoPlus } from "react-icons/go";
 import Modal from "./Modal";
-import { useState } from "react";
-import { addNewTodo } from "@/api";
-import type { ITask } from "@/types/tasks";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
+import type { ITask } from "@/types/tasks";
+
+// ✅ 新：使用 TanStack Query 封装的 hooks
+import { useAddTask } from "@/lib/queries/useTodos";
 
 interface AddTaskProps {
   onAdded?: (task: ITask) => void;
@@ -16,27 +18,29 @@ const AddTask: React.FC<AddTaskProps> = ({ onAdded }) => {
   const [modalOpen, setModalOpen] = useState(false);
   const [newTaskValue, setNewTaskValue] = useState("");
   const [description, setDescription] = useState("");
-  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmitNewTodo = async (e: React.FormEvent) => {
+  const addMutation = useAddTask(); // 提供 mutate、isPending、error 等
+
+  const handleSubmitNewTodo = (e: React.FormEvent) => {
     e.preventDefault();
     const title = newTaskValue.trim();
     if (!title) return;
 
-    try {
-      setSubmitting(true);
-      const saved = await addNewTodo(title, description);
-      onAdded?.(saved);
-      setNewTaskValue("");
-      setDescription("");
-      setModalOpen(false);
-      router.refresh();
-    } catch (err) {
-      console.error("Add task failed:", err);
-      // TODO: toast/error handling
-    } finally {
-      setSubmitting(false);
-    }
+    addMutation.mutate(
+      { title, description },
+      {
+        onSuccess: (saved) => {
+          onAdded?.(saved);           
+          setNewTaskValue("");        
+          setDescription("");
+          setModalOpen(false);
+          router.refresh();
+        },
+        onError: (err) => {
+          console.error("Add task failed:", err);
+        },
+      }
+    );
   };
 
   return (
@@ -72,9 +76,9 @@ const AddTask: React.FC<AddTaskProps> = ({ onAdded }) => {
           <button
             type="submit"
             className="btn btn-primary w-full"
-            disabled={!newTaskValue.trim() || submitting}
+            disabled={!newTaskValue.trim() || addMutation.isPending}
           >
-            {submitting ? "Saving..." : "Add Task"}
+            {addMutation.isPending ? "Saving..." : "Add Task"}
           </button>
         </form>
       </Modal>
